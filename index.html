@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#121418" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Тренажёр" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png" />
+    <title>Шахматный тренажёр</title>
+    <script type="module" crossorigin src="/chess-trainer-web/assets/index-CwJ0KfbM.js"></script>
+    <link rel="stylesheet" crossorigin href="/chess-trainer-web/assets/index-uhn-C8OQ.css">
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="title">Тренажёр</span>
+          <span id="rating-badge" class="badge">Рейтинг: 1000</span>
+        </div>
+        <div class="topbar-right">
+          <button id="btn-sound" class="btn-icon" title="Звук" aria-label="Переключить звук">🔊</button>
+          <div class="top-actions" id="play-top-actions">
+            <button id="btn-pause" class="btn-icon" title="Пауза">⏸</button>
+            <button id="btn-new" class="btn-primary-sm">Новая</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- ВКЛАДКА 1: ИГРА -->
+      <main id="view-play" class="view arena">
+        <div class="player-row">
+          <div class="player-info">
+            <span id="bot-indicator" class="dot"></span>
+            <span id="bot-name">Адаптивный бот</span>
+          </div>
+          <div id="clock-top" class="clock">--:--</div>
+        </div>
+
+        <div class="board-container">
+          <div id="board"></div>
+          <div id="pause-overlay" class="overlay hidden">
+            <div class="overlay-card">
+              <h3>Пауза</h3>
+              <p>Время остановлено, позиция сохранена.</p>
+              <button id="btn-resume" class="btn-primary">Продолжить</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="player-row">
+          <div class="player-info">
+            <span class="dot dot-you"></span>
+            <span id="player-name">Вы</span>
+            <span id="active-guards-badge" class="mini-tag hidden">🛡</span>
+          </div>
+          <div id="clock-bottom" class="clock">--:--</div>
+        </div>
+
+        <!-- Облачко ИИ-тренера (только в режиме учебной партии) -->
+        <div id="coach-panel" class="coach-panel hidden" data-mood="happy"></div>
+
+        <!-- Панель подтверждения хода (анти-мисклик для транспорта) -->
+        <div id="confirm-move-bar" class="confirm-bar hidden">
+          <span id="confirm-move-text" class="confirm-text">Ход: ♞e5</span>
+          <div class="confirm-btns">
+            <button id="btn-confirm-cancel" class="btn-secondary btn-sm">✕</button>
+            <button id="btn-confirm-ok" class="btn-good btn-sm">✓ Ходить</button>
+          </div>
+        </div>
+
+        <!-- Предупреждение режима Анти-зевок -->
+        <div id="antiblunder-bar" class="antiblunder-bar hidden">
+          <div id="antiblunder-text" class="antiblunder-text">🛡 Проверь защиту фигур!</div>
+          <div class="confirm-btns">
+            <button id="btn-ab-undo" class="btn-primary btn-sm">Переходить</button>
+            <button id="btn-ab-keep" class="btn-secondary btn-sm">Оставить</button>
+          </div>
+        </div>
+
+        <div id="status-bar" class="status-bar">Загрузка движка...</div>
+
+        <div class="bottom-controls">
+          <button id="btn-flip" class="btn-secondary">Перевернуть</button>
+          <button id="btn-resign" class="btn-danger">Сдаться</button>
+        </div>
+
+        <div id="moves-box" class="moves-box"></div>
+      </main>
+
+      <!-- ВКЛАДКА 2: РАЗБОР ПАРТИЙ -->
+      <section id="view-review" class="view hidden">
+        <div class="section-head">
+          <h2 id="review-header-title">История и разбор</h2>
+          <div class="top-actions">
+            <button id="btn-import-pgn" class="btn-primary-sm">Импорт PGN</button>
+            <button id="btn-review-list" class="btn-secondary btn-sm hidden">← К списку</button>
+          </div>
+        </div>
+
+        <div id="review-list-panel">
+          <div id="games-list" class="card-list"></div>
+        </div>
+
+        <div id="review-workspace" class="arena hidden">
+          <div id="review-progress-box" class="card hidden">
+            <div class="progress-head">
+              <span id="review-progress-text">Анализирую партию...</span>
+              <button id="btn-cancel-analysis" class="btn-secondary btn-xs">Отмена</button>
+            </div>
+            <div class="progress-track">
+              <div id="review-progress-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="eval-bar-wrap">
+            <div class="eval-bar-track">
+              <div id="eval-bar-white" class="eval-bar-white" style="width: 50%"></div>
+            </div>
+            <span id="eval-bar-label" class="eval-bar-label">0.0</span>
+          </div>
+
+          <div class="board-container">
+            <div id="review-board"></div>
+          </div>
+
+          <!-- Панель режима "А что если?" (свободная песочница) -->
+          <div id="sandbox-banner" class="sandbox-banner hidden">
+            <div class="sandbox-top">
+              <span>🧪 <b>Режим «А что если?»</b> — двигай фигуры за обе стороны</span>
+              <button id="btn-sandbox-exit" class="btn-secondary btn-xs">Выйти</button>
+            </div>
+            <div id="sandbox-eval-info" class="game-sub">Двигай любую фигуру — движок сразу оценит идею.</div>
+            <div class="sandbox-btns">
+              <button id="btn-sandbox-undo" class="btn-secondary btn-xs">↩ Назад</button>
+              <button id="btn-sandbox-playbot" class="btn-primary btn-xs">⚔ Доиграть с ботом</button>
+            </div>
+          </div>
+
+          <!-- Панель режима "Повтор" (отработка ошибки в партии) -->
+          <div id="retry-banner" class="retry-banner hidden">
+            <div class="retry-top">
+              <span id="retry-title" class="retry-title">🔁 Повтор: найди ход сильнее!</span>
+              <button type="button" id="btn-retry-exit" class="btn-secondary btn-xs">✕ Выйти</button>
+            </div>
+            <div id="retry-status" class="retry-status">Сделай лучший ход на доске.</div>
+            <div id="retry-controls" class="retry-btns">
+              <button type="button" id="btn-retry-hint" class="btn-secondary btn-xs">💡 Подсказка</button>
+              <button type="button" id="btn-retry-answer" class="btn-secondary btn-xs">👀 Ответ</button>
+            </div>
+            <div id="retry-done-controls" class="retry-btns hidden">
+              <button type="button" id="btn-retry-next" class="btn-good btn-xs">▶ Следующая ошибка</button>
+              <button type="button" id="btn-retry-back" class="btn-secondary btn-xs">↩ К разбору</button>
+            </div>
+          </div>
+
+          <div class="nav-controls" id="review-nav-controls">
+            <button id="btn-rev-first" class="btn-secondary" title="В начало">⏮</button>
+            <button id="btn-rev-prev" class="btn-secondary" title="Назад">◀</button>
+            <button id="btn-rev-next" class="btn-secondary" title="Вперёд">▶</button>
+            <button id="btn-rev-last" class="btn-secondary" title="В конец">⏭</button>
+            <button id="btn-rev-flip" class="btn-secondary" title="Перевернуть">⇅</button>
+          </div>
+
+          <div id="review-move-card" class="card move-card">
+            <div class="move-card-top">
+              <span id="review-move-badge" class="move-badge badge-neutral">Старт</span>
+              <span id="review-move-title" class="move-title">Начальная позиция</span>
+              <span id="review-move-time" class="time-pill hidden">⏱ 0.0 с</span>
+            </div>
+            <p id="review-move-desc" class="move-desc">Листай ходы кнопками выше, чтобы увидеть оценку движка.</p>
+
+            <div id="review-best-line-wrap" class="best-line hidden">
+              <div class="best-line-head">
+                <span>Лучшая линия:</span>
+                <button id="btn-play-pv" class="btn-xs btn-secondary">▶ Показать в динамике</button>
+              </div>
+              <div id="review-best-line-moves" class="pv-chips"></div>
+            </div>
+
+            <div id="review-maia-card" class="maia-review-card hidden"></div>
+
+            <div id="punishment-box" class="punishment-box hidden"></div>
+
+            <div class="review-action-row">
+              <button id="btn-retry-toggle" class="btn-primary btn-sm hidden">🔁 Повтор</button>
+              <button id="btn-punishment" class="btn-danger btn-sm hidden">Почему это плохо?</button>
+              <button id="btn-sandbox-toggle" class="btn-secondary btn-sm">🧪 А что если?</button>
+              <button id="btn-rev-playbot" class="btn-secondary btn-sm">⚔ Доиграть</button>
+            </div>
+          </div>
+
+          <div id="review-moves-strip" class="moves-strip"></div>
+          <div id="review-summary-box" class="card hidden"></div>
+        </div>
+      </section>
+
+      <!-- ВКЛАДКА 3: ТРЕНИРОВКА (ЗЕВКИ ANKI / ПОД БОЕМ / ЭНДШПИЛЬ / ДЕБЮТЫ) -->
+      <section id="view-train" class="view hidden">
+        <div class="subtabs">
+          <button class="subtab-btn active" data-subtab="blunders">Зевки</button>
+          <button class="subtab-btn" data-subtab="attacked">Под боем</button>
+          <button class="subtab-btn" data-subtab="endgame">Эндшпиль</button>
+          <button class="subtab-btn" data-subtab="openings">Дебюты</button>
+        </div>
+
+       <!-- Подвкладка 3.1: Зевки (интервальное повторение Anki) -->
+        <div id="subview-blunders" class="arena">
+          <div id="blunder-undo-toast" class="blunder-undo-toast hidden">
+            <span>Карточка убрана из базы</span>
+            <button type="button" id="btn-blunder-undo-del" class="btn-secondary btn-xs">↩ Отменить</button>
+          </div>
+
+          <!-- Экран 1: Каталог зевков -->
+          <div id="blunder-catalog-view" class="blunder-catalog-view">
+            <div class="blunder-head-bar">
+              <div class="blunder-head-left">
+                <h2>Зевки (Anki)</h2>
+                <span id="blunder-streak-badge" class="blunder-streak-pill hidden">🔥 1 дн.</span>
+              </div>
+              <div class="top-actions">
+                <button id="btn-blunder-cat-clear" class="btn-secondary btn-xs hidden">Все типы ✕</button>
+              </div>
+            </div>
+
+            <div id="blunder-daily-card" class="blunder-daily-card">
+              <div class="blunder-daily-top">
+                <span id="blunder-daily-text" class="blunder-daily-label">Сегодня: 0 / 10</span>
+                <span id="blunder-stats-line" class="blunder-daily-sub">Всего: 0 • В очереди: 0</span>
+              </div>
+              <div class="blunder-daily-track">
+                <div id="blunder-daily-fill" class="blunder-daily-fill" style="width: 0%"></div>
+              </div>
+              <div id="blunder-goal-banner" class="blunder-goal-banner hidden">
+                ✓ Норма 10/10 выполнена! Можно решать дальше сколько угодно.
+              </div>
+            </div>
+
+            <button type="button" id="btn-blunder-start-queue" class="btn-primary blunder-start-btn">
+              ▶ Решать подряд
+            </button>
+
+            <div id="blunder-filter-bar" class="blunder-filter-scroll">
+              <button type="button" class="blunder-filter-chip active" data-bf="all">Все</button>
+              <button type="button" class="blunder-filter-chip" data-bf="missed_mate">Упущенный мат</button>
+              <button type="button" class="blunder-filter-chip" data-bf="hanging">Зевки</button>
+              <button type="button" class="blunder-filter-chip" data-bf="fork_tactic">Тактика</button>
+              <button type="button" class="blunder-filter-chip" data-bf="worst">Самые грубые</button>
+            </div>
+
+            <div id="blunder-queue-bar" class="blunder-filter-scroll">
+              <button type="button" class="blunder-queue-chip active" data-bq="due">На сегодня</button>
+              <button type="button" class="blunder-queue-chip" data-bq="all">Вся база</button>
+              <button type="button" class="blunder-queue-chip is-loss" data-bq="losses">Поражения</button>
+              <button type="button" class="blunder-queue-chip is-win" data-bq="wins">Победы</button>
+              <button type="button" id="btn-blunder-turning" class="blunder-turning-chip" aria-pressed="false">⚡ Переломные</button>
+            </div>
+
+            <div id="blunder-empty" class="card empty-card hidden">
+              <h3>Пока нет задач</h3>
+              <p>Сыграй партию и нажми «Разобрать» — ошибки попадут сюда с интервальным повторением (1 → 3 → 7 дней).</p>
+              <div class="blunder-empty-actions">
+                <button type="button" id="btn-blunder-empty-all" class="btn-primary btn-sm hidden">Показать всю базу</button>
+              </div>
+            </div>
+
+            <div id="blunder-catalog-list" class="blunder-catalog-list"></div>
+            <button type="button" id="btn-blunder-load-more" class="btn-secondary btn-sm blunder-load-more hidden">
+              Показать ещё
+            </button>
+          </div>
+
+          <!-- Экран 2: Решение задачи на доске -->
+          <div id="blunder-workspace" class="arena hidden">
+            <div class="blunder-trainer-topbar">
+              <button type="button" id="btn-blunder-back" class="btn-secondary btn-xs">← К списку</button>
+              <span id="blunder-combo-badge" class="blunder-combo-pill hidden">Комбинация: шаг 1/2</span>
+              <div class="blunder-topbar-right">
+                <span id="blunder-mini-daily" class="blunder-mini-daily">0 / 10</span>
+                <button type="button" id="btn-blunder-delete" class="blunder-delete-btn" title="Убрать эту карточку из базы">🗑 Убрать</button>
+              </div>
+            </div>
+
+            <div class="blunder-trainer-meta">
+              <div class="blunder-meta-row">
+                <div class="blunder-meta-left">
+                  <span id="blunder-context-text" class="blunder-context-text"></span>
+                  <span id="blunder-result-badge" class="blunder-res-pill hidden"></span>
+                </div>
+                <span id="blunder-srs-badge" class="badge">Новая</span>
+              </div>
+              <div class="blunder-meta-row">
+                <span id="blunder-cat-badge" class="mini-tag">Тактика</span>
+                <span id="blunder-swing-badge" class="blunder-swing-pill hidden"></span>
+              </div>
+            </div>
+
+            <div class="board-container">
+              <div id="blunder-board"></div>
+            </div>
+
+            <div id="blunder-feedback" class="card feedback-card">
+              Найди ход сильнее, чем в партии.
+            </div>
+
+            <div id="blunder-line-box" class="blunder-line-box hidden">
+              <div class="blunder-line-head">
+                <span id="blunder-line-title">Лучшая линия</span>
+                <button type="button" id="btn-blunder-line-reset" class="btn-secondary btn-xs">↺ К позиции</button>
+              </div>
+              <div id="blunder-line-moves" class="blunder-line-moves"></div>
+            </div>
+
+            <div class="blunder-actions">
+              <button type="button" id="btn-blunder-hint" class="btn-secondary">Подсказка</button>
+              <button type="button" id="btn-blunder-answer" class="btn-secondary">Ответ</button>
+              <button type="button" id="btn-blunder-next" class="btn-primary">Дальше</button>
+            </div>
+
+            <div id="blunder-post-actions" class="blunder-post-actions hidden">
+              <button type="button" id="btn-blunder-show-line" class="btn-secondary">▶ Показать линию</button>
+              <button type="button" id="btn-blunder-show-bad" class="btn-secondary">❌ Мой ход</button>
+              <button type="button" id="btn-blunder-sandbox" class="btn-secondary">🧪 А что если?</button>
+              <button type="button" id="btn-blunder-playbot" class="btn-secondary">⚔ Доиграть</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Подвкладка 3.2: Тренажёр "Под боем" -->
+        <div id="subview-attacked" class="arena hidden">
+          <!-- Стартовый экран настроек и статистики -->
+          <div id="att-intro" class="att-intro-view">
+            <div class="att-intro-head">
+              <h2>Под боем</h2>
+              <span id="att-daily-badge" class="badge">Сегодня: 0 / 10</span>
+            </div>
+
+            <div id="att-daily-card" class="att-daily-card">
+              <div class="att-daily-top">
+                <span id="att-daily-label" class="att-daily-label">Сегодня: 0 / 10</span>
+                <div class="att-records-row">
+                  <span>🔥 Серия: <b id="att-best-streak">0</b></span>
+                  <span>🏆 Блиц: <b id="att-blitz-record">0</b></span>
+                </div>
+              </div>
+              <div class="att-daily-track">
+                <div id="att-daily-fill" class="att-daily-fill" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div id="att-summary-banner" class="att-summary-banner hidden"></div>
+
+            <div class="card att-setup-card">
+              <div class="att-setup-group">
+                <span class="att-setup-label">Режим</span>
+                <div id="att-mode-chips" class="att-chips-row">
+                  <button type="button" class="att-chip-btn active" data-att-mode="calm">🎯 Спокойный</button>
+                  <button type="button" class="att-chip-btn" data-att-mode="blitz">⚡ Блиц 2 мин</button>
+                </div>
+              </div>
+
+              <div class="att-setup-group">
+                <span class="att-setup-label">Что искать</span>
+                <div id="att-scope-chips" class="att-chips-row">
+                  <button type="button" class="att-chip-btn active" data-att-scope="all">Все фигуры</button>
+                  <button type="button" class="att-chip-btn" data-att-scope="own">Только свои</button>
+                </div>
+              </div>
+
+              <p id="att-mode-hint" class="att-mode-hint">
+                Без таймера: спокойно ищи незащищённые фигуры и фигуры под ударом более слабых, копи серию и дневную цель.
+              </p>
+
+              <button type="button" id="btn-att-start" class="btn-primary att-start-btn">▶ Начать тренировку</button>
+            </div>
+          </div>
+
+          <!-- Экран раунда (один экран без прокрутки) -->
+          <div id="att-workspace" class="arena hidden">
+            <div class="att-topbar">
+              <button type="button" id="btn-att-back" class="btn-secondary btn-xs">← Назад</button>
+              <div class="att-hud-pills">
+                <span id="att-hud-primary">Сегодня: <b id="att-score">0 / 10</b></span>
+                <span>🔥 <b id="att-streak">0</b></span>
+                <span id="att-session-timer" class="att-timer-pill hidden">⏱ 02:00</span>
+              </div>
+            </div>
+
+            <div class="board-container">
+              <div id="attacked-board"></div>
+            </div>
+
+            <div id="att-feedback" class="card feedback-card">
+              Нажми на все фигуры под боем.
+            </div>
+
+            <div id="att-play-controls" class="att-controls-row">
+              <button type="button" id="btn-att-none" class="btn-secondary">Никто не под боем</button>
+              <button type="button" id="btn-att-skip" class="btn-secondary">Пропустить</button>
+            </div>
+
+            <button type="button" id="btn-att-next" class="btn-primary att-next-btn hidden">Дальше →</button>
+          </div>
+        </div>
+
+        <!-- Подвкладка 3.3: Тренажёр Эндшпиля и базовых матов -->
+        <div id="subview-endgame" class="arena hidden">
+          <!-- Экран 1: Каталог эндшпилей -->
+          <div id="eg-catalog-view" class="eg-catalog-view">
+            <div class="eg-catalog-head">
+              <h2>Эндшпиль и маты</h2>
+              <span id="eg-progress-counter" class="eg-counter-pill">Пройдено: <b>0 / 16</b></span>
+            </div>
+
+            <div id="eg-cat-filters" class="eg-filter-bar">
+              <button type="button" class="eg-filter-btn active" data-eg-cat="all">Все</button>
+              <button type="button" class="eg-filter-btn" data-eg-cat="mates">Маты</button>
+              <button type="button" class="eg-filter-btn" data-eg-cat="pawns">Пешки</button>
+              <button type="button" class="eg-filter-btn" data-eg-cat="rooks">Ладьи</button>
+              <button type="button" class="eg-filter-btn" data-eg-cat="defense">Защита</button>
+              <button type="button" class="eg-filter-btn" data-eg-cat="unsolved">Непройденные</button>
+            </div>
+
+            <div id="eg-diff-filters" class="eg-diff-filter-bar">
+              <button type="button" class="eg-diff-btn active" data-eg-diff="all">Любая</button>
+              <button type="button" class="eg-diff-btn is-easy" data-eg-diff="easy">Легко</button>
+              <button type="button" class="eg-diff-btn is-normal" data-eg-diff="normal">Нормально</button>
+              <button type="button" class="eg-diff-btn is-hard" data-eg-diff="hard">Трудно</button>
+              <button type="button" class="eg-diff-btn is-expert" data-eg-diff="expert">Сложно</button>
+            </div>
+
+            <div id="eg-catalog-list" class="eg-catalog-list"></div>
+          </div>
+          <!-- Экран 2: Тренировка выбранного эндшпиля на доске -->
+          <div id="eg-trainer-view" class="eg-trainer-view hidden">
+            <div class="eg-top-bar">
+              <button type="button" id="btn-eg-back" class="btn-secondary btn-sm">← Все эндшпили</button>
+              <span id="eg-move-counter" class="eg-move-pill">Ход: 1</span>
+            </div>
+
+            <div class="eg-header-card">
+              <div class="eg-title-row">
+                <span id="eg-trainer-title" class="eg-title">Мат ферзём</span>
+                <span id="eg-goal-badge" class="eg-goal-pill">Поставить мат</span>
+              </div>
+            </div>
+
+            <div class="board-container">
+              <div id="endgame-board"></div>
+            </div>
+
+            <div class="eg-controls-row">
+              <button type="button" id="btn-eg-undo" class="btn-secondary btn-sm" disabled>↩ Отменить ход</button>
+              <button type="button" id="btn-eg-hint" class="btn-secondary btn-sm">💡 Подсказка</button>
+              <button type="button" id="btn-eg-new" class="btn-primary btn-sm">Новая позиция</button>
+            </div>
+
+            <div id="eg-success-banner" class="eg-success-banner hidden">
+              <div id="eg-success-text" class="eg-success-text">Отлично! Тема пройдена!</div>
+              <div class="eg-success-actions">
+                <button type="button" id="btn-eg-next-topic" class="btn-good btn-sm">Следующий эндшпиль →</button>
+                <button type="button" id="btn-eg-more-pos" class="btn-secondary btn-sm">Ещё позиция</button>
+              </div>
+            </div>
+
+            <div id="eg-feedback" class="card feedback-card">
+              Выбери тему и доведи позицию до победы против движка.
+            </div>
+
+            <div id="eg-guide-card" class="eg-guide-card">
+              <div class="eg-guide-head">
+                <span id="eg-guide-title" class="eg-guide-title">Как выигрывать</span>
+                <div class="eg-guide-actions">
+                  <button type="button" id="btn-eg-hints" class="btn-secondary btn-xs">👁 Подсветка: Вкл</button>
+                  <button type="button" id="btn-eg-collapse" class="btn-secondary btn-xs">Скрыть</button>
+                </div>
+              </div>
+              <div id="eg-guide-body" class="eg-guide-body">
+                <div id="eg-guide-steps" class="eg-guide-steps"></div>
+                <div id="eg-live-pill" class="eg-live-pill hidden"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Подвкладка 3.4: Дебютный репертуар -->
+        <div id="subview-openings" class="arena hidden">
+          <div class="section-head">
+            <h2>Мой репертуар</h2>
+            <button id="btn-rep-record-open" class="btn-primary-sm">+ Записать свой</button>
+          </div>
+
+          <p class="muted-line">Сохрани любимые дебюты (первые 5–6 ходов). Если в партии забудешь ход и потеряешь оценку — разбор отметит дебютную ошибку.</p>
+
+          <div id="rep-recorder" class="card arena hidden">
+            <h3>Запись дебюта на доске</h3>
+            <input id="rep-name-input" class="text-input" type="text" placeholder="Название (например: Моя Итальянка)" />
+            <div class="option-grid">
+              <button class="opt-btn active" data-rep-color="w">Играю за Белых</button>
+              <button class="opt-btn" data-rep-color="b">Играю за Чёрных</button>
+            </div>
+            <div class="board-container">
+              <div id="rep-board"></div>
+            </div>
+            <div id="rep-moves-preview" class="best-line">Сделай первые 4–10 полуходов на доске...</div>
+            <div class="modal-actions">
+              <button id="btn-rep-cancel" class="btn-secondary">Отмена</button>
+              <button id="btn-rep-save" class="btn-primary">Сохранить дебют</button>
+            </div>
+          </div>
+
+          <div id="rep-saved-list" class="card-list"></div>
+
+          <div class="field-label">Быстро добавить популярный дебют:</div>
+          <div id="rep-presets-list" class="card-list"></div>
+        </div>
+      </section>
+
+      <!-- ВКЛАДКА 4: ПРОФИЛЬ И АНАЛИТИКА -->
+      <section id="view-profile" class="view hidden">
+        <div class="section-head">
+          <h2>Твой профиль</h2>
+        </div>
+        <div id="profile-content" class="card-list"></div>
+      </section>
+
+      <!-- НИЖНЕЕ МЕНЮ -->
+      <nav class="bottom-nav">
+        <button class="nav-btn active" data-tab="play">
+          <span class="nav-ico">♟</span>
+          <span>Игра</span>
+        </button>
+        <button class="nav-btn" data-tab="review">
+          <span class="nav-ico">🔎</span>
+          <span>Разбор</span>
+        </button>
+        <button class="nav-btn" data-tab="train">
+          <span class="nav-ico">🎯</span>
+          <span>Тренировка</span>
+          <span id="blunders-badge" class="nav-badge hidden">0</span>
+        </button>
+        <button class="nav-btn" data-tab="profile">
+          <span class="nav-ico">📊</span>
+          <span>Профиль</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Окно настроек новой партии -->
+    <div id="modal-new" class="modal hidden">
+      <div class="modal-card modal-scroll">
+        <h2>Новая партия</h2>
+        <p class="modal-sub">Бот подстраивается под твой рейтинг и в каждой партии случайно выбирает скрытый стиль, дебют или ловушку.</p>
+
+        <div class="field-label">Контроль времени</div>
+        <div class="option-grid option-grid-3" id="time-options">
+          <button class="opt-btn" data-time="60" data-inc="0">1 мин</button>
+          <button class="opt-btn" data-time="180" data-inc="0">3 мин</button>
+          <button class="opt-btn" data-time="300" data-inc="3">5+3</button>
+          <button class="opt-btn active" data-time="600" data-inc="0">10 мин</button>
+          <button class="opt-btn" data-time="600" data-inc="5">10+5</button>
+          <button class="opt-btn" data-time="0" data-inc="0">Без времени</button>
+        </div>
+
+        <div class="field-label">Цвет фигур</div>
+        <div class="option-grid option-grid-3" id="color-options">
+          <button class="opt-btn active" data-color="w">Белые</button>
+          <button class="opt-btn" data-color="random">Случайно</button>
+          <button class="opt-btn" data-color="b">Чёрные</button>
+        </div>
+
+        <div class="field-label">Стартовый уровень бота (<span id="modal-rating-val">1000</span>)</div>
+        <div class="option-grid option-grid-4" id="rating-preset-options">
+          <button type="button" class="opt-btn" data-rating-preset="350">350</button>
+          <button type="button" class="opt-btn" data-rating-preset="500">500</button>
+          <button type="button" class="opt-btn" data-rating-preset="700">700</button>
+          <button type="button" class="opt-btn" data-rating-preset="900">900</button>
+        </div>
+        <button type="button" id="btn-rating-from-cc" class="btn-secondary btn-xs btn-full hidden" style="margin-top:6px;">
+          ♟ Как на Chess.com
+        </button>
+
+        <div class="field-label">Помощники в партии</div>
+        <label class="toggle-row">
+          <input type="checkbox" id="chk-coach-mode" />
+          <span>🎓 <b>Учебная партия с тренером</b> — комментирует ходы, даёт намёки и разрешает переходить (рейтинг не меняется)</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="chk-anti-blunder" />
+          <span>🛡 <b>Режим «Анти-зевок»</b> — предупреждать, если отдаёшь фигуру в 1 ход (1 попытка переходить)</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="chk-confirm-move" />
+          <span>👆 <b>Подтверждать ход</b> — защита от случайных нажатий в транспорте</span>
+        </label>
+
+        <div class="modal-actions">
+          <button id="btn-cancel-new" class="btn-secondary">Отмена</button>
+          <button id="btn-start-game" class="btn-primary">Играть</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Окно превращения пешки -->
+    <div id="modal-promo" class="modal hidden">
+      <div class="modal-card promo-card">
+        <h3>Превратить пешку</h3>
+        <div class="promo-grid">
+          <button class="promo-btn" data-piece="q">♕<span>Ферзь</span></button>
+          <button class="promo-btn" data-piece="r">♖<span>Ладья</span></button>
+          <button class="promo-btn" data-piece="b">♗<span>Слон</span></button>
+          <button class="promo-btn" data-piece="n">♘<span>Конь</span></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Окно окончания партии -->
+    <div id="modal-over" class="modal hidden">
+      <div class="modal-card modal-scroll">
+        <h2 id="over-title">Партия завершена</h2>
+        <p id="over-reason" class="modal-sub"></p>
+        <div id="over-rating" class="rating-change"></div>
+        <div id="over-bot-reveal" class="bot-reveal-card hidden"></div>
+        <button id="btn-analyze-over" class="btn-primary btn-full hidden">Разобрать партию</button>
+        <div class="modal-actions">
+          <button id="btn-close-over" class="btn-secondary">На доску</button>
+          <button id="btn-play-again" class="btn-secondary">Новая партия</button>
+        </div>
+      </div>
+    </div>
+
+  </body>
+</html>
